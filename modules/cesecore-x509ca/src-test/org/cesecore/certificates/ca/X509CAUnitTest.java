@@ -154,6 +154,7 @@ import org.cesecore.keys.validation.IssuancePhase;
 import org.cesecore.keys.validation.ValidationException;
 import org.junit.Test;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
@@ -381,6 +382,7 @@ public class X509CAUnitTest extends X509CAUnitTestBase {
 
         try {
             x509ca.createAuthCertSignRequest(cryptoToken, p10.getEncoded());
+            fail("createAuthCertSignRequest should throw UnsupportedOperationException for a X509 CA");
         } catch (UnsupportedOperationException e) {
             // Expected for a X509 CA
         }
@@ -395,7 +397,7 @@ public class X509CAUnitTest extends X509CAUnitTestBase {
         assertEquals("CN=User", CertTools.getSubjectDN(usercert));
         assertEquals(CADN, CertTools.getIssuerDN(usercert));
         assertEquals(getTestKeyPairAlgName(algName).toUpperCase(), CertTools.getCertSignatureAlgorithmNameAsString(usercert).toUpperCase());
-        assertEquals(new String(CertTools.getSubjectKeyId(cacert)), new String(CertTools.getAuthorityKeyId(usercert)));
+        assertArrayEquals(CertTools.getSubjectKeyId(cacert), CertTools.getAuthorityKeyId(usercert));
         assertEquals("user@user.com", DnComponents.getEMailAddress(usercert));
         assertEquals("rfc822name=user@user.com, dNSName=foo.bar.com, " + DnComponents.DIRECTORYNAME + "=c=SE\\,o=PrimeKey\\,cn=Tomas", DnComponents.getSubjectAlternativeName(usercert));
         assertNull(DnComponents.getUPNAltName(usercert));
@@ -571,7 +573,7 @@ public class X509CAUnitTest extends X509CAUnitTestBase {
         @SuppressWarnings({ "rawtypes", "unchecked" })
         X509CA ca1 = (X509CA) CAFactory.INSTANCE.getX509CAImpl((HashMap)o, 777, CADN, "test", CAConstants.CA_ACTIVE, new Date(), new Date());
 
-        Certificate usercert1 = ca.generateCertificate(cryptoToken, user, keypair.getPublic(), 0, null, "10d", cp, "00000", cceConfig);
+        Certificate usercert1 = ca1.generateCertificate(cryptoToken, user, keypair.getPublic(), 0, null, "10d", cp, "00000", cceConfig);
 
         String authKeyId1 = new String(Hex.encode(CertTools.getAuthorityKeyId(usercert1)));
         PublicKey publicKey1 = cryptoToken.getPublicKey(ca1.getCAToken().getAliasFromPurpose(CATokenConstants.CAKEYPURPOSE_CERTSIGN));
@@ -582,8 +584,8 @@ public class X509CAUnitTest extends X509CAUnitTestBase {
         CAInfo cainfo = ca.getCAInfo();
         CAData cadata = new CAData(cainfo.getSubjectDN(), cainfo.getName(), cainfo.getStatus(), ca);
 
-        CACommon ca2 = cadata.getCA();
-        Certificate usercert2 = ca.generateCertificate(cryptoToken, user, keypair.getPublic(), 0, null, "10d", cp, "00000", cceConfig);
+        X509CA ca2 = (X509CA) cadata.getCA();
+        Certificate usercert2 = ca2.generateCertificate(cryptoToken, user, keypair.getPublic(), 0, null, "10d", cp, "00000", cceConfig);
         String authKeyId2 = new String(Hex.encode(CertTools.getAuthorityKeyId(usercert2)));
         PublicKey publicKey2 = cryptoToken.getPublicKey(ca2.getCAToken().getAliasFromPurpose(CATokenConstants.CAKEYPURPOSE_CERTSIGN));
         String keyhash2 = CertTools.getFingerprintAsString(publicKey2.getEncoded());
@@ -620,7 +622,7 @@ public class X509CAUnitTest extends X509CAUnitTestBase {
         assertEquals(ca.getExternalCAServiceTypes().size(), 1);
         assertNotNull(ca.getExtendedCAServiceInfo(4711));
         assertNull(ca.getExtendedCAServiceInfo(1));
-        assertNotNull("org.cesecore.certificates.ca.MyExtendedCAServiceInfo", ca.getExtendedCAServiceInfo(4711).getClass().getName());
+        assertEquals("org.cesecore.certificates.ca.MyExtendedCAServiceInfo", ca.getExtendedCAServiceInfo(4711).getClass().getName());
 
         // Try to run it
         assertEquals(0, MyExtendedCAService.didrun);
@@ -1708,7 +1710,7 @@ public class X509CAUnitTest extends X509CAUnitTestBase {
         assertEquals("CN=User", CertTools.getSubjectDN(usercert));
         assertEquals(CADN, CertTools.getIssuerDN(usercert));
         assertEquals(getTestKeyPairAlgName(algName).toUpperCase(), CertTools.getCertSignatureAlgorithmNameAsString(usercert).toUpperCase());
-        assertEquals(new String(CertTools.getSubjectKeyId(cacert)), new String(CertTools.getAuthorityKeyId(usercert)));
+        assertArrayEquals(CertTools.getSubjectKeyId(cacert), CertTools.getAuthorityKeyId(usercert));
         // Allow DN override
         cp.setAllowDNOverride(true);
         usercert = x509ca.generateCertificate(cryptoToken, user, p10msg, keyPair.getPublic(), 0, null, null, cp, null, "00000", cceConfig);
@@ -1716,7 +1718,7 @@ public class X509CAUnitTest extends X509CAUnitTestBase {
         assertEquals("CN=Override,O=PrimeKey,C=SE", CertTools.getSubjectDN(usercert));
         assertEquals(CADN, CertTools.getIssuerDN(usercert));
         assertEquals(getTestKeyPairAlgName(algName).toUpperCase(), CertTools.getCertSignatureAlgorithmNameAsString(usercert).toUpperCase());
-        assertEquals(new String(CertTools.getSubjectKeyId(cacert)), new String(CertTools.getAuthorityKeyId(usercert)));
+        assertArrayEquals(CertTools.getSubjectKeyId(cacert), CertTools.getAuthorityKeyId(usercert));
     }
 
     /**
@@ -2209,6 +2211,8 @@ public class X509CAUnitTest extends X509CAUnitTestBase {
             return KeyTools.genKeys(AlgorithmConstants.KEYALGORITHM_SLHDSA_SHA2_128F, AlgorithmConstants.KEYALGORITHM_SLHDSA_SHA2_128F);
         } else if(algName.equals(AlgorithmConstants.SIGALG_FALCON512)) {
             return KeyTools.genKeys(AlgorithmConstants.SIGALG_FALCON512, AlgorithmConstants.SIGALG_FALCON512);
+        } else if(algName.equals(AlgorithmConstants.SIGALG_LMS)) {
+            return KeyTools.genKeys(AlgorithmConstants.KEYALGORITHM_LMS, AlgorithmConstants.KEYALGORITHM_LMS);
         } else {
             return KeyTools.genKeys("1024", AlgorithmConstants.KEYALGORITHM_RSA);
         }
