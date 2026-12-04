@@ -130,6 +130,12 @@ public class CryptoTools {
             break;
         case AlgorithmConstants.KEYALGORITHM_EC:
         case AlgorithmConstants.KEYALGORITHM_ECDSA:
+            // ECDH key encryption is to be deprecated. It archives only the private key, and decryptKeys can recreate the public key only
+            // for EC keys, so a non-EC end entity key would be archived but could never be recovered. Reject such keys up front instead.
+            final String endEntityKeyAlgorithm = endEntityKeyPair.getPrivate().getAlgorithm();
+            if (!AlgorithmConstants.KEYALGORITHM_EC.equals(endEntityKeyAlgorithm) && !AlgorithmConstants.KEYALGORITHM_ECDSA.equals(endEntityKeyAlgorithm)) {
+                throw new IllegalArgumentException("Only EC end entity keys can be encrypted for key recovery with an EC key, not " + endEntityKeyAlgorithm);
+            }
             result = encryptPrivateKeyWithEccDh(caCertificate, cryptoToken, alias, endEntityKeyPair);
             break;    
             
