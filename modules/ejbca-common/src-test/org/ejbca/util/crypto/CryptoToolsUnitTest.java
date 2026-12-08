@@ -15,6 +15,7 @@ package org.ejbca.util.crypto;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.fail;
 
 import java.io.ByteArrayInputStream;
@@ -338,6 +339,37 @@ public class CryptoToolsUnitTest {
         assertNotNull("Encoded private key should not be null", encodedPrivateKey);
     }
     
+
+    /**
+     * Tries to encrypt an RSA end entity key pair with an EC (ECDH) key recovery key. ECDH archives only the private key, and recovery can
+     * recreate the public key only for EC keys, so non-EC end entity keys must be rejected when encrypting.
+     */
+    @Test
+    public void testEncryptRsaKeyPairWithEccDhRejected() throws Exception {
+        // given
+        final String curveName = "secp256r1";
+        final CryptoToken cryptoToken = CryptoTokenFactory.createCryptoToken(SoftCryptoToken.class.getName(), new Properties(), null, 111,
+                "Soft CryptoToken");
+        cryptoToken.activate("foo123".toCharArray());
+        final String encAlias = "encAlias";
+        final String signAlias = "signAlias";
+        cryptoToken.generateKeyPair(KeyGenParams.builder(curveName).build(), encAlias);
+        cryptoToken.generateKeyPair(KeyGenParams.builder(curveName).build(), signAlias);
+        final X509Certificate caCertificate = SimpleCertGenerator.forTESTCaCert()
+                .setSubjectDn("CN=CryptoToolsUnitTest")
+                .setIssuerDn("CN=CryptoToolsUnitTest")
+                .setValidityDays(1)
+                .setPolicyId("1.1")
+                .setIssuerPrivKey(cryptoToken.getPrivateKey(signAlias))
+                .setEntityPubKey(cryptoToken.getPublicKey(signAlias))
+                .setSignatureAlgorithm(AlgorithmConstants.SIGALG_SHA256_WITH_ECDSA)
+                .setLdapOrder(true)
+                .generateCertificate();
+        final KeyPair endEntityKeyPair = KeyTools.genKeys("1024", AlgorithmConstants.KEYALGORITHM_RSA);
+        // when, then
+        assertThrows(IllegalArgumentException.class, () -> CryptoTools.encryptKeys(caCertificate, cryptoToken, encAlias, endEntityKeyPair,
+                KeyEncryptionPaddingAlgorithm.PKCS_1_5));
+    }
 
     /** Test that we can encrypt and decrypt a P256 KeyPair 
      * @throws CryptoTokenAuthenticationFailedException 
